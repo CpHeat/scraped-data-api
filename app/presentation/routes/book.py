@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from starlette import status
 
 from app.dependencies.usecases import get_get_all_books_paginated_usecase, get_get_books_by_title_usecase, \
@@ -16,7 +16,7 @@ from app.domain.usecases.get_books_by_rating_usecase import GetBooksByRatingUsec
 from app.domain.usecases.get_books_by_title_usecase import GetBooksByTitleUsecase, GetBooksByTitleRequest
 from app.domain.usecases.get_ai_book_recommendation_usecase import GetAIBookRecommendationUsecase, GetAIBookRecommendationRequest
 from app.presentation.schemas.book import (BooksListResponse, BookSummaryResponse, BookDetailsResponse, BookResponse)
-from app.presentation.schemas.book_recommendations import BookRecommendationsResponse, BookRecommendationRequest, \
+from app.presentation.schemas.book_recommendations import BookRecommendationRequest, \
     BookRecommendationsResponse, BookRecommendationResponse, BookRecommendationSummaryResponse
 from app.presentation.schemas.book_updates import BookEvolutionResponse, BookUpdateSummaryResponse, BookUpdateResponse
 from app.presentation.schemas.error import ErrorResponse
@@ -377,6 +377,70 @@ async def get_book_details(
             detail=f"Failed to retrieve books: {str(e)}"
         )
 
+@router.get(
+    "/get_evolution",
+    response_model=BookEvolutionResponse,
+    responses={
+        200: {"description": "A book evolution"},
+        404: {"model": ErrorResponse, "description": "Book not found"},
+        500: {"model": ErrorResponse, "description": "Internal server error"}
+    },
+    summary="Get book evolution by its ID",
+    description="Get full evolution details from a book"
+)
+async def get_book_evolution(
+        request: GetBookEvolutionRequest = Depends(),
+        use_case: GetBookEvolutionUsecase = Depends(get_get_book_evolution_usecase)
+) -> BookEvolutionResponse:
+    """Get book evolution details from its ID"""
+    try:
+        response = await use_case.execute(request)
+
+        if not response.success:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=response.message
+            )
+
+        if not response.book:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=response.message
+            )
+
+        book = response.book
+        updates = response.updates
+
+        book_response = BookUpdateSummaryResponse(
+            id=book.id,
+            title=book.title,
+            type=book.type,
+            link=book.link,
+            genre=book.genre
+        )
+
+        updates_response = []
+        for update in updates:
+            updates_response.append(
+                BookUpdateResponse(
+                    price=update.price,
+                    rating=update.rating,
+                    scraped_at=update.scraped_at
+                )
+            )
+
+        return BookEvolutionResponse(
+            book=book_response,
+            updates=updates_response
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve book evolution: {str(e)}"
+        )
 
 @router.post(
     "/recommend",
@@ -443,69 +507,4 @@ async def get_ai_book_recommendations(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get recommendations: {str(e)}"
-        )
-
-@router.get(
-    "/get_evolution",
-    response_model=BookEvolutionResponse,
-    responses={
-        200: {"description": "A book evolution"},
-        404: {"model": ErrorResponse, "description": "Book not found"},
-        500: {"model": ErrorResponse, "description": "Internal server error"}
-    },
-    summary="Get book evolution by its ID",
-    description="Get full evolution details from a book"
-)
-async def get_book_evolution(
-        request: GetBookEvolutionRequest = Depends(),
-        use_case: GetBookEvolutionUsecase = Depends(get_get_book_evolution_usecase)
-) -> BookEvolutionResponse:
-    """Get book evolution details from its ID"""
-    try:
-        response = await use_case.execute(request)
-
-        if not response.success:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=response.message
-            )
-
-        if not response.book:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=response.message
-            )
-
-        book = response.book
-        updates = response.updates
-
-        book_response = BookUpdateSummaryResponse(
-            id=book.id,
-            title=book.title,
-            type=book.type,
-            link=book.link,
-            genre=book.genre
-        )
-
-        updates_response = []
-        for update in updates:
-            updates_response.append(
-                BookUpdateResponse(
-                    price=update.price,
-                    rating=update.rating,
-                    scraped_at=update.scraped_at
-                )
-            )
-
-        return BookEvolutionResponse(
-            book=book_response,
-            updates=updates_response
-        )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to retrieve book evolution: {str(e)}"
         )

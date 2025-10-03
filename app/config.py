@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     api_version: str = "0.9.1"
     debug: bool = True
     sql_debug: bool = False
+    host: str = "0.0.0.0"
+    port: int = 8000
 
     # Database Configuration (Azure PostgreSQL)
     db_host: Optional[str] = None
